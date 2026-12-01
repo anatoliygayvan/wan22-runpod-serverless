@@ -12,4 +12,3 @@ imageio-ffmpeg
 opencv-python
 torchao==0.17.0
 numpy>=1.16,<2.0
-torchvision==0.26.0
