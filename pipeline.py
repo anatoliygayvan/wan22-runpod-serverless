@@ -90,6 +90,12 @@ rife_model = RIFEModel()
 rife_model.load_model("train_log", -1)
 rife_model.eval()
 
+def clear_vram():
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 print(f"Loading Wan 2.2 I2V 14B pipeline from {MODEL_ID} (CPU first for FP8/Int8 quantization)...")
 pipe = WanImageToVideoPipeline.from_pretrained(
     MODEL_ID,
@@ -97,7 +103,14 @@ pipe = WanImageToVideoPipeline.from_pretrained(
 )
 original_scheduler = copy.deepcopy(pipe.scheduler)
 
-print("Quantizing components sequentially on CUDA -> CPU (Int8 text_encoder, FP8 transformers)...")
+major, minor = torch.cuda.get_device_capability()
+transformer_quant_cfg = (
+    Float8DynamicActivationFloat8WeightConfig()
+    if (major, minor) >= (8, 9)
+    else Int8WeightOnlyConfig()
+)
+quant_label = "FP8" if (major, minor) >= (8, 9) else "Int8"
+print(f"Quantizing components sequentially on CUDA SM {major}.{minor} -> CPU (Int8 text_encoder, {quant_label} transformers)...")
 pipe.text_encoder.to("cuda")
 quantize_(pipe.text_encoder, Int8WeightOnlyConfig())
 pipe.text_encoder.to("cpu")
@@ -105,25 +118,19 @@ torch._dynamo.reset()
 clear_vram()
 
 pipe.transformer.to("cuda")
-quantize_(pipe.transformer, Float8DynamicActivationFloat8WeightConfig())
+quantize_(pipe.transformer, transformer_quant_cfg)
 pipe.transformer.to("cpu")
 torch._dynamo.reset()
 clear_vram()
 
 pipe.transformer_2.to("cuda")
-quantize_(pipe.transformer_2, Float8DynamicActivationFloat8WeightConfig())
+quantize_(pipe.transformer_2, transformer_quant_cfg)
 pipe.transformer_2.to("cpu")
 torch._dynamo.reset()
 clear_vram()
 
 pipe.enable_model_cpu_offload()
 print("Pipeline ready (model CPU offload enabled).")
-
-
-def clear_vram():
-    gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
 
 
 def get_num_frames(duration_seconds: float) -> int:
