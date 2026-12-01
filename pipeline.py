@@ -90,20 +90,28 @@ rife_model = RIFEModel()
 rife_model.load_model("train_log", -1)
 rife_model.eval()
 
-print(f"Loading Wan 2.2 I2V 14B pipeline from {MODEL_ID}...")
+print(f"Loading Wan 2.2 I2V 14B pipeline from {MODEL_ID} (CPU first for FP8/Int8 quantization)...")
 pipe = WanImageToVideoPipeline.from_pretrained(
     MODEL_ID,
     torch_dtype=torch.bfloat16,
-).to("cuda")
+)
 original_scheduler = copy.deepcopy(pipe.scheduler)
 
-print("Applying torchao quantization (Int8 text_encoder, FP8 transformers)...")
+print("Quantizing & moving components to CUDA (Int8 text_encoder, FP8 transformers)...")
+pipe.text_encoder.to("cuda")
 quantize_(pipe.text_encoder, Int8WeightOnlyConfig())
 torch._dynamo.reset()
+
+pipe.transformer.to("cuda")
 quantize_(pipe.transformer, Float8DynamicActivationFloat8WeightConfig())
 torch._dynamo.reset()
+
+pipe.transformer_2.to("cuda")
 quantize_(pipe.transformer_2, Float8DynamicActivationFloat8WeightConfig())
 torch._dynamo.reset()
+
+pipe.vae.to("cuda")
+clear_vram()
 print("Pipeline ready.")
 
 
