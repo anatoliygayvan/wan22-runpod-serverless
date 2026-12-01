@@ -97,22 +97,26 @@ pipe = WanImageToVideoPipeline.from_pretrained(
 )
 original_scheduler = copy.deepcopy(pipe.scheduler)
 
-print("Quantizing & moving components to CUDA (Int8 text_encoder, FP8 transformers)...")
+print("Quantizing components sequentially on CUDA -> CPU (Int8 text_encoder, FP8 transformers)...")
 pipe.text_encoder.to("cuda")
 quantize_(pipe.text_encoder, Int8WeightOnlyConfig())
+pipe.text_encoder.to("cpu")
 torch._dynamo.reset()
+clear_vram()
 
 pipe.transformer.to("cuda")
 quantize_(pipe.transformer, Float8DynamicActivationFloat8WeightConfig())
+pipe.transformer.to("cpu")
 torch._dynamo.reset()
+clear_vram()
 
 pipe.transformer_2.to("cuda")
 quantize_(pipe.transformer_2, Float8DynamicActivationFloat8WeightConfig())
+pipe.transformer_2.to("cpu")
 torch._dynamo.reset()
-
-pipe.vae.to("cuda")
-pipe.enable_model_cpu_offload()
 clear_vram()
+
+pipe.enable_model_cpu_offload()
 print("Pipeline ready (model CPU offload enabled).")
 
 
