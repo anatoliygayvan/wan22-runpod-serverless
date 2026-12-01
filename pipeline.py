@@ -111,8 +111,9 @@ quantize_(pipe.transformer_2, Float8DynamicActivationFloat8WeightConfig())
 torch._dynamo.reset()
 
 pipe.vae.to("cuda")
+pipe.enable_model_cpu_offload()
 clear_vram()
-print("Pipeline ready.")
+print("Pipeline ready (model CPU offload enabled).")
 
 
 def clear_vram():
